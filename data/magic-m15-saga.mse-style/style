@@ -7,7 +7,7 @@ position hint:		000010
 installer group:	magic/M15 Frames/Standard/M15 Saga
 
 
-version: 			2026-10-06
+version: 			2026-12-26
 depends on:
 	package: 		magic.mse-game
 	version: 		2026-09-06
@@ -338,7 +338,20 @@ init script:
 	}
 	###add blank spaces to inner levels so they still are clickable while "empty"
 	add_spacers := { if input == "" and (margin_code == "lv1" or margin_code == "lv2" or margin_code == "lv3") then "​" else input}
-	text_filter := text_filter + {apply_margins(input, name:margin_code)} + {add_spacers(input, name:margin_code)}
+	remove_leading_soft := replace@(match:"</soft-line>(.*)$", replace:{_1})
+	correct_margin := replace@(match:"(<margin:0:0:30>)([^\n]*)\n(.*)(</margin:0:0:30>)", replace: {
+		margin_lead := _1
+		clean_lead := softline_ripper(_2)
+		linebreak := "\n"
+		clean_end := _3
+		if clean_lead != _2 then (
+			linebreak := "<soft-line>\n</soft-line>"
+			clean_end := remove_leading_soft(clean_end)
+		)
+		margin_end := _4
+		margin_lead + clean_lead + margin_end + linebreak + clean_end
+	})
+	text_filter := text_filter + {apply_margins(input, name:margin_code)} + {add_spacers(input, name:margin_code)} + correct_margin
 
 	### Reminder text
 	a_saga := {true}
@@ -356,13 +369,18 @@ init script:
 	}
 
 	### Frames
+	force_saga := { chosen(styling.other_options, choice:"force saga") }
 	is_class := {
-		chosen(styling.other_options, choice:"class")
-		or lang_setting("is_class")(remove_tags(card.sub_type))
+		not force_saga() and (
+			chosen(styling.other_options, choice:"class")
+			or lang_setting("is_class")(remove_tags(card.sub_type))
+		)
 	}
 	is_case := {
-		chosen(styling.other_options, choice:"case")
-		or lang_setting("is_case")(remove_tags(card.sub_type))
+		not force_saga() and (
+			chosen(styling.other_options, choice:"case")
+			or lang_setting("is_case")(remove_tags(card.sub_type))
+		)
 	}
 	is_saga := { not is_class() and not is_case() }
 	
@@ -1065,11 +1083,16 @@ styling field:
 	choice: use starting loyalty
 	choice: use defense
 	choice: transform notch
+	choice: force saga
 	choice: remove bookmark
 	choice: pokemon evobar
 	choice: clear
 	choice: borderless
 	choice: pride pinlines
+	script: 
+		value := exclusive_choice(value, choice1:"class", choice2:"case", choice3:"force saga")
+		value := exclusive_choice(value, choice1:"use starting loyalty", choice2:"use defense")
+		value
 styling field:
 	type: text
 	name: custom border source
